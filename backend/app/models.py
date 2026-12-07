@@ -31,6 +31,7 @@ class ConvertibleBond(BaseModel):
         description="每百元现价转股市值: 100 / 转债现价 * (100 / 转股价 * 正股价)",
     )
 
+    maturity_date: str | None = Field(None, description="转债到期日")
     conversion_start_date: str | None = Field(None, description="开始转股日")
     listing_date: str | None = Field(None, description="上市日期")
     subscription_date: str | None = Field(None, description="申购日期")

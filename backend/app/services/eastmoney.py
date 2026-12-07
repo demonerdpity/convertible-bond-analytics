@@ -436,10 +436,11 @@ def _parse_dc_row(
     ):
         conversion_premium_pct = round((bond_price / conversion_value - 1.0) * 100.0, 2)
 
+    maturity_date = _format_date(row.get("EXPIRE_DATE"))
     maturity_redemption_price = _parse_redemption_price(_to_str(row.get("REDEEM_CLAUSE")))
     pure_bond_value = _compute_pure_bond_value(
         value_date_str=_format_date(row.get("VALUE_DATE")),
-        expire_date_str=_format_date(row.get("EXPIRE_DATE")),
+        expire_date_str=maturity_date,
         rate_explain=_to_str(row.get("INTEREST_RATE_EXPLAIN")),
         redemption_price=maturity_redemption_price,
         rating=_to_str(row.get("RATING")),
@@ -472,6 +473,7 @@ def _parse_dc_row(
         conversion_market_value_per_100=_compute_conversion_market_value_per_100(
             bond_price, stock_price, conversion_price
         ),
+        maturity_date=maturity_date,
         conversion_start_date=_format_date(row.get("TRANSFER_START_DATE")),
         listing_date=listing_date,
         subscription_date=_format_date(row.get("PUBLIC_START_DATE")),
@@ -561,10 +563,13 @@ class ConvertibleBondStore:
         self._scheduler_task = None
 
     async def _scheduler_loop(self) -> None:
-        # 启动后如果尚无缓存数据，立即拉取一次全量快照，避免首次进入为空白
-        if self._snapshot.total == 0:
+        # 启动后如果尚无缓存数据，或旧缓存缺少转债到期日字段，立即拉取一次全量快照
+        needs_initial_backfill = self._snapshot.total == 0 or all(
+            item.maturity_date is None for item in self._snapshot.items
+        )
+        if needs_initial_backfill:
             try:
-                logger.info("Initial cache empty; fetching full convertible bond snapshot...")
+                logger.info("Initial cache empty or missing maturity_date; fetching full convertible bond snapshot...")
                 await self.fetch_full(ignore_cooldown=True)
             except Exception as exc:
                 logger.warning("Initial startup fetch failed: %s", exc)

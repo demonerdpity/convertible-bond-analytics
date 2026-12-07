@@ -47,6 +47,7 @@ const columns = [
     highlight: true,
     tooltip: CONVERSION_TOOLTIP,
   },
+  { key: 'maturity_date', label: '转债到期日', align: 'center', sortable: true },
   { key: 'conversion_start_date', label: '开始转股日', align: 'center', sortable: true },
   { key: 'listing_date', label: '上市日期', align: 'center', sortable: true },
   { key: 'subscription_date', label: '申购日期', align: 'center', sortable: true },
