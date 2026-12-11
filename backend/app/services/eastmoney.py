@@ -43,6 +43,10 @@ DC_COLUMNS = ",".join(
         "TRANSFER_PREMIUM_RATIO",
         "RESALE_TRIG_PRICE",
         "REDEEM_TRIG_PRICE",
+        "EXECUTE_REASON_SH",
+        "RECORD_DATE_SH",
+        "EXECUTE_START_DATESH",
+        "EXECUTE_PRICE_SH",
     ]
 )
 
@@ -249,6 +253,20 @@ def _add_years(base: date, years: int) -> date:
         return base.replace(year=base.year + years, day=28)
 
 
+def _is_early_redemption(
+    reason_raw: Any,
+    record_date: str | None,
+    exec_date: str | None,
+) -> bool:
+    """依据东财官方枚举判定是否已公告提前强赎：
+    EXECUTE_REASON_SH: 2=满足赎回条件, 4=强制赎回 (排除 5=到期赎回, 6=不行使强赎权)。
+    """
+    reason = _to_str(reason_raw)
+    if reason not in ("2", "4"):
+        return False
+    return bool(record_date or exec_date)
+
+
 def _compute_pure_bond_value(
     value_date_str: str | None,
     expire_date_str: str | None,
@@ -256,7 +274,27 @@ def _compute_pure_bond_value(
     redemption_price: float | None,
     rating: str | None,
     today: date,
+    *,
+    is_early_redemption: bool = False,
+    early_redemption_date_str: str | None = None,
+    early_redemption_price: float | None = None,
 ) -> float | None:
+    discount_rate = RATING_DISCOUNT_RATES.get((rating or "").strip().upper(), DEFAULT_DISCOUNT_RATE)
+
+    if is_early_redemption and early_redemption_price is not None:
+        target_str = early_redemption_date_str or expire_date_str
+        if not target_str:
+            return None
+        try:
+            target_dt = date.fromisoformat(target_str[:10])
+        except ValueError:
+            return None
+        if target_dt <= today:
+            return None
+        t_years = (target_dt - today).days / 365.0
+        pv = early_redemption_price / ((1.0 + discount_rate) ** t_years)
+        return round(pv, 4) if pv > 0 else None
+
     if not value_date_str or not expire_date_str or redemption_price is None:
         return None
     try:
@@ -272,7 +310,6 @@ def _compute_pure_bond_value(
     if not coupons:
         return None
 
-    discount_rate = RATING_DISCOUNT_RATES.get((rating or "").strip().upper(), DEFAULT_DISCOUNT_RATE)
     total_years = len(coupons)
     pv = 0.0
 
@@ -438,6 +475,19 @@ def _parse_dc_row(
 
     maturity_date = _format_date(row.get("EXPIRE_DATE"))
     maturity_redemption_price = _parse_redemption_price(_to_str(row.get("REDEEM_CLAUSE")))
+    early_redemption_record_date = _format_date(row.get("RECORD_DATE_SH"))
+    early_redemption_date = _format_date(row.get("EXECUTE_START_DATESH"))
+    early_redemption_price = _to_float(row.get("EXECUTE_PRICE_SH"))
+    is_early_redemption = _is_early_redemption(
+        row.get("EXECUTE_REASON_SH"),
+        early_redemption_record_date,
+        early_redemption_date,
+    )
+    if not is_early_redemption:
+        early_redemption_record_date = None
+        early_redemption_date = None
+        early_redemption_price = None
+
     pure_bond_value = _compute_pure_bond_value(
         value_date_str=_format_date(row.get("VALUE_DATE")),
         expire_date_str=maturity_date,
@@ -445,6 +495,9 @@ def _parse_dc_row(
         redemption_price=maturity_redemption_price,
         rating=_to_str(row.get("RATING")),
         today=today,
+        is_early_redemption=is_early_redemption,
+        early_redemption_date_str=early_redemption_date,
+        early_redemption_price=early_redemption_price,
     )
 
     pure_bond_premium_pct: float | None = None
@@ -477,6 +530,10 @@ def _parse_dc_row(
         conversion_start_date=_format_date(row.get("TRANSFER_START_DATE")),
         listing_date=listing_date,
         subscription_date=_format_date(row.get("PUBLIC_START_DATE")),
+        is_early_redemption=is_early_redemption,
+        early_redemption_date=early_redemption_date,
+        early_redemption_record_date=early_redemption_record_date,
+        early_redemption_price=early_redemption_price,
     )
 
 

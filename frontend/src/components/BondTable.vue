@@ -116,6 +116,20 @@ function valueClass(row, col) {
   return classes
 }
 
+function earlyRedemptionTooltip(row) {
+  const parts = ['已公告提前强赎']
+  if (row.early_redemption_date) {
+    parts.push(`强赎日：${row.early_redemption_date}`)
+  }
+  if (row.early_redemption_record_date) {
+    parts.push(`强赎登记日(最后转股日)：${row.early_redemption_record_date}`)
+  }
+  if (row.early_redemption_price != null) {
+    parts.push(`强赎价：${Number(row.early_redemption_price).toFixed(2)}元`)
+  }
+  return parts.join('；')
+}
+
 function bondUrl(row) {
   const prefix = row.bond_market === 1 ? 'sh' : 'sz'
   return `https://quote.eastmoney.com/bond/${prefix}${row.bond_code}.html`
@@ -171,14 +185,19 @@ function stockUrl(row) {
         <tr v-for="(row, index) in rows" :key="row.bond_code">
           <td class="align-center sticky-col-1 val-muted">{{ index + 1 }}</td>
           <td v-for="col in columns" :key="col.key" :class="valueClass(row, col)">
-            <a
-              v-if="col.key === 'bond_name'"
-              :href="bondUrl(row)"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {{ row.bond_name }}
-            </a>
+            <template v-if="col.key === 'bond_name'">
+              <a :href="bondUrl(row)" target="_blank" rel="noopener noreferrer">
+                {{ row.bond_name }}
+              </a>
+              <span
+                v-if="row.is_early_redemption"
+                class="redeem-badge"
+                @mouseenter="showTooltip($event, earlyRedemptionTooltip(row))"
+                @mouseleave="hideTooltip"
+              >
+                强赎
+              </span>
+            </template>
             <a
               v-else-if="col.key === 'stock_name' && row.stock_code"
               :href="stockUrl(row)"
@@ -187,6 +206,16 @@ function stockUrl(row) {
             >
               {{ row.stock_name || '--' }}
             </a>
+            <template v-else-if="col.key === 'maturity_date' && row.is_early_redemption">
+              <span>{{ formatCell(row, col) }}</span>
+              <span
+                class="redeem-badge"
+                @mouseenter="showTooltip($event, earlyRedemptionTooltip(row))"
+                @mouseleave="hideTooltip"
+              >
+                强赎
+              </span>
+            </template>
             <template v-else>
               {{ formatCell(row, col) }}
             </template>

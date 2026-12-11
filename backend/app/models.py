@@ -36,6 +36,11 @@ class ConvertibleBond(BaseModel):
     listing_date: str | None = Field(None, description="上市日期")
     subscription_date: str | None = Field(None, description="申购日期")
 
+    is_early_redemption: bool = Field(False, description="是否已公告提前强赎")
+    early_redemption_date: str | None = Field(None, description="强赎执行日")
+    early_redemption_record_date: str | None = Field(None, description="强赎登记日(最后转股日)")
+    early_redemption_price: float | None = Field(None, description="强赎价格")
+
 
 class BondListResponse(BaseModel):
     total: int
