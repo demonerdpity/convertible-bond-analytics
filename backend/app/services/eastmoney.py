@@ -563,6 +563,14 @@ def _parse_dc_row(
         remaining_bond_count, conversion_price, actual_issue_scale
     )
 
+    issue_scale_yi: float | None = None
+    issue_bond_count: int | None = None
+    if actual_issue_scale is not None and actual_issue_scale > 0:
+        issue_scale_yi = round(actual_issue_scale, 4)
+        computed_issue_bond_count = int(round(actual_issue_scale * 1_000_000.0))
+        if computed_issue_bond_count > 0:
+            issue_bond_count = computed_issue_bond_count
+
     return ConvertibleBond(
         bond_code=bond_code,
         bond_market=bond_market,
@@ -589,6 +597,8 @@ def _parse_dc_row(
         remaining_scale_yi=remaining_scale_yi,
         remaining_ratio_pct=remaining_ratio_pct,
         remaining_convertible_shares_wan=remaining_convertible_shares_wan,
+        issue_scale_yi=issue_scale_yi,
+        issue_bond_count=issue_bond_count,
         maturity_date=maturity_date,
         conversion_start_date=_format_date(row.get("TRANSFER_START_DATE")),
         listing_date=listing_date,

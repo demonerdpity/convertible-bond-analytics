@@ -25,6 +25,8 @@ const REMAINING_SHARES_TOOLTIP =
   '按剩余未转股面值 ÷ 当前转股价计算的理论剩余可转股票数量（单位：万股），公式：剩余张数 × 100 ÷ 转股价 ÷ 10000；悬停数值可查看剩余张数与未转股比例。'
 const REMAINING_SCALE_TOOLTIP =
   '当前尚未转股的可转债剩余面值余额（亿元，1张=100元面值）。'
+const ISSUE_COUNT_TOOLTIP =
+  '最初公开发行的可转债总张数（单位：张，1张=100元面值，按发行规模换算）；悬停数值可查看发行规模与剩余张数对比。'
 
 const columns = [
   { key: 'bond_code', label: '债券代码', align: 'left', sticky: 'sticky-col-2', sortable: true },
@@ -67,6 +69,15 @@ const columns = [
     suffix: '亿',
     sortable: true,
     tooltip: REMAINING_SCALE_TOOLTIP,
+  },
+  {
+    key: 'issue_bond_count',
+    label: '最初发行张数',
+    digits: 0,
+    comma: true,
+    suffix: '张',
+    sortable: true,
+    tooltip: ISSUE_COUNT_TOOLTIP,
   },
   { key: 'maturity_date', label: '转债到期日', align: 'center', sortable: true },
   { key: 'conversion_start_date', label: '开始转股日', align: 'center', sortable: true },
@@ -173,6 +184,22 @@ function remainingDetailTooltip(row) {
   return parts.join('｜')
 }
 
+function issueCountTooltip(row) {
+  const parts = []
+  if (row.issue_scale_yi != null) {
+    parts.push(`最初发行规模：${Number(row.issue_scale_yi).toFixed(2)} 亿元`)
+  }
+  if (row.remaining_bond_count != null) {
+    const count = Number(row.remaining_bond_count).toLocaleString('en-US')
+    let remainingText = `剩余未转股：${count} 张`
+    if (row.remaining_ratio_pct != null) {
+      remainingText += `（${Number(row.remaining_ratio_pct).toFixed(2)}%）`
+    }
+    parts.push(remainingText)
+  }
+  return parts.join('｜')
+}
+
 function bondUrl(row) {
   const prefix = row.bond_market === 1 ? 'sh' : 'sz'
   return `https://quote.eastmoney.com/bond/${prefix}${row.bond_code}.html`
@@ -255,6 +282,15 @@ function stockUrl(row) {
               <span
                 class="cell-tip"
                 @mouseenter="showTooltip($event, remainingDetailTooltip(row))"
+                @mouseleave="hideTooltip"
+              >
+                {{ formatCell(row, col) }}
+              </span>
+            </template>
+            <template v-else-if="col.key === 'issue_bond_count' && row.issue_bond_count != null">
+              <span
+                class="cell-tip"
+                @mouseenter="showTooltip($event, issueCountTooltip(row))"
                 @mouseleave="hideTooltip"
               >
                 {{ formatCell(row, col) }}

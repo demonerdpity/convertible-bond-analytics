@@ -39,6 +39,10 @@ class ConvertibleBond(BaseModel):
     remaining_convertible_shares_wan: float | None = Field(
         None, description="剩余可转股数量（万股）: 剩余面值 / 转股价 / 10000"
     )
+    issue_scale_yi: float | None = Field(None, description="最初发行规模（亿元）")
+    issue_bond_count: int | None = Field(
+        None, description="最初发行张数（1张=100元面值）"
+    )
 
     maturity_date: str | None = Field(None, description="转债到期日")
     conversion_start_date: str | None = Field(None, description="开始转股日")
