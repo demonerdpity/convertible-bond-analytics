@@ -31,6 +31,15 @@ class ConvertibleBond(BaseModel):
         description="每百元现价转股市值: 100 / 转债现价 * (100 / 转股价 * 正股价)",
     )
 
+    remaining_bond_count: int | None = Field(
+        None, description="剩余未转股转债张数（1张=100元面值）"
+    )
+    remaining_scale_yi: float | None = Field(None, description="剩余规模（亿元面值）")
+    remaining_ratio_pct: float | None = Field(None, description="未转股比例(%)")
+    remaining_convertible_shares_wan: float | None = Field(
+        None, description="剩余可转股数量（万股）: 剩余面值 / 转股价 / 10000"
+    )
+
     maturity_date: str | None = Field(None, description="转债到期日")
     conversion_start_date: str | None = Field(None, description="开始转股日")
     listing_date: str | None = Field(None, description="上市日期")

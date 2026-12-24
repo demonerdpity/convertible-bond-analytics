@@ -21,6 +21,10 @@ const emit = defineEmits(['toggle-sort'])
 const PURE_BOND_TOOLTIP = '按剩余票息和到期赎回价，结合信用评级参考收益率本地贴现估算。'
 const CONVERSION_TOOLTIP =
   '每投入100元按当前转债价格买入后立即转股，对应的股票市值：100 ÷ 转债现价 ×（100 ÷ 转股价 × 正股价）。'
+const REMAINING_SHARES_TOOLTIP =
+  '按剩余未转股面值 ÷ 当前转股价计算的理论剩余可转股票数量（单位：万股），公式：剩余张数 × 100 ÷ 转股价 ÷ 10000；悬停数值可查看剩余张数与未转股比例。'
+const REMAINING_SCALE_TOOLTIP =
+  '当前尚未转股的可转债剩余面值余额（亿元，1张=100元面值）。'
 
 const columns = [
   { key: 'bond_code', label: '债券代码', align: 'left', sticky: 'sticky-col-2', sortable: true },
@@ -46,6 +50,23 @@ const columns = [
     sortable: true,
     highlight: true,
     tooltip: CONVERSION_TOOLTIP,
+  },
+  {
+    key: 'remaining_convertible_shares_wan',
+    label: '剩余可转股数',
+    digits: 2,
+    suffix: '万股',
+    comma: true,
+    sortable: true,
+    tooltip: REMAINING_SHARES_TOOLTIP,
+  },
+  {
+    key: 'remaining_scale_yi',
+    label: '剩余规模',
+    digits: 2,
+    suffix: '亿',
+    sortable: true,
+    tooltip: REMAINING_SCALE_TOOLTIP,
   },
   { key: 'maturity_date', label: '转债到期日', align: 'center', sortable: true },
   { key: 'conversion_start_date', label: '开始转股日', align: 'center', sortable: true },
@@ -82,11 +103,18 @@ function handleHeaderClick(col) {
   emit('toggle-sort', col.key)
 }
 
+function withComma(numStr) {
+  const [intPart, decPart] = numStr.split('.')
+  const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  return decPart !== undefined ? `${grouped}.${decPart}` : grouped
+}
+
 function formatCell(row, col) {
   const val = row[col.key]
   if (val === null || val === undefined || val === '') return '--'
   if (typeof val === 'number') {
-    const fixed = col.digits != null ? val.toFixed(col.digits) : String(val)
+    let fixed = col.digits != null ? val.toFixed(col.digits) : String(val)
+    if (col.comma) fixed = withComma(fixed)
     return col.suffix ? `${fixed}${col.suffix}` : fixed
   }
   return String(val)
@@ -128,6 +156,21 @@ function earlyRedemptionTooltip(row) {
     parts.push(`强赎价：${Number(row.early_redemption_price).toFixed(2)}元`)
   }
   return parts.join('；')
+}
+
+function remainingDetailTooltip(row) {
+  const parts = []
+  if (row.remaining_bond_count != null) {
+    const count = Number(row.remaining_bond_count).toLocaleString('en-US')
+    parts.push(`剩余未转股：${count} 张`)
+  }
+  if (row.remaining_scale_yi != null) {
+    parts.push(`剩余规模：${Number(row.remaining_scale_yi).toFixed(2)} 亿元`)
+  }
+  if (row.remaining_ratio_pct != null) {
+    parts.push(`未转股比例：${Number(row.remaining_ratio_pct).toFixed(2)}%`)
+  }
+  return parts.join('｜')
 }
 
 function bondUrl(row) {
@@ -206,6 +249,17 @@ function stockUrl(row) {
             >
               {{ row.stock_name || '--' }}
             </a>
+            <template
+              v-else-if="col.key === 'remaining_convertible_shares_wan' && row.remaining_bond_count != null"
+            >
+              <span
+                class="cell-tip"
+                @mouseenter="showTooltip($event, remainingDetailTooltip(row))"
+                @mouseleave="hideTooltip"
+              >
+                {{ formatCell(row, col) }}
+              </span>
+            </template>
             <template v-else-if="col.key === 'maturity_date' && row.is_early_redemption">
               <span>{{ formatCell(row, col) }}</span>
               <span

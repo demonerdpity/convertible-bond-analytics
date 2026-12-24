@@ -37,6 +37,7 @@ DC_COLUMNS = ",".join(
         "REDEEM_CLAUSE",
         "INITIAL_TRANSFER_PRICE",
         "TRANSFER_PRICE",
+        "ACTUAL_ISSUE_SCALE",
         "TRANSFER_VALUE",
         "CURRENT_BOND_PRICE",
         "CONVERT_STOCK_PRICE",
@@ -61,6 +62,7 @@ DC_QUOTE_COLUMNS = ",".join(
         "f237~10~SECURITY_CODE~TRANSFER_PREMIUM_RATIO",
         "f239~10~SECURITY_CODE~RESALE_TRIG_PRICE",
         "f240~10~SECURITY_CODE~REDEEM_TRIG_PRICE",
+        "f38~10~SECURITY_CODE~REMAINING_BOND_COUNT",
     ]
 )
 
@@ -179,6 +181,15 @@ def _to_str(value: Any) -> str | None:
         return None
     text = str(value).strip()
     return text or None
+
+
+def _to_positive_int(value: Any) -> int | None:
+    """解析严格为正的整数（如剩余转债张数）；空值/非正数/非数字均返回 None。"""
+    num = _to_float(value)
+    if num is None or not (num > 0):
+        return None
+    rounded = int(round(num))
+    return rounded if rounded > 0 else None
 
 
 def _format_date(value: Any) -> str | None:
@@ -341,6 +352,32 @@ def _compute_conversion_market_value_per_100(
     return None
 
 
+def _compute_remaining_metrics(
+    remaining_bond_count: int | None,
+    conversion_price: float | None,
+    actual_issue_scale: float | None,
+) -> tuple[float | None, float | None, float | None]:
+    """由剩余未转股张数推导剩余规模(亿元)、未转股比例(%)与剩余可转股数(万股)。"""
+    if remaining_bond_count is None or remaining_bond_count <= 0:
+        return None, None, None
+
+    remaining_scale_yi = round(remaining_bond_count / 1_000_000.0, 4)
+
+    remaining_convertible_shares_wan: float | None = None
+    if conversion_price is not None and conversion_price > 0:
+        remaining_convertible_shares_wan = round(
+            remaining_bond_count / (conversion_price * 100.0), 2
+        )
+
+    remaining_ratio_pct: float | None = None
+    if actual_issue_scale is not None and actual_issue_scale > 0:
+        ratio = remaining_bond_count / (actual_issue_scale * 1_000_000.0) * 100.0
+        if 0.0 <= ratio <= 100.5:
+            remaining_ratio_pct = round(min(ratio, 100.0), 2)
+
+    return remaining_scale_yi, remaining_convertible_shares_wan, remaining_ratio_pct
+
+
 def _recalculate_derived_fields(bond: ConvertibleBond) -> ConvertibleBond:
     """当现价/正股价更新后，重新计算转股价值、溢价率与每百元现价转股市值。"""
     conversion_value = bond.conversion_value
@@ -372,12 +409,24 @@ def _recalculate_derived_fields(bond: ConvertibleBond) -> ConvertibleBond:
         bond.bond_price, bond.stock_price, bond.conversion_price
     )
 
+    remaining_convertible_shares_wan = bond.remaining_convertible_shares_wan
+    if (
+        bond.remaining_bond_count is not None
+        and bond.remaining_bond_count > 0
+        and bond.conversion_price is not None
+        and bond.conversion_price > 0
+    ):
+        remaining_convertible_shares_wan = round(
+            bond.remaining_bond_count / (bond.conversion_price * 100.0), 2
+        )
+
     return bond.model_copy(
         update={
             "conversion_value": conversion_value,
             "conversion_premium_pct": conversion_premium_pct,
             "pure_bond_premium_pct": pure_bond_premium_pct,
             "conversion_market_value_per_100": per_100,
+            "remaining_convertible_shares_wan": remaining_convertible_shares_wan,
         }
     )
 
@@ -504,6 +553,16 @@ def _parse_dc_row(
     if bond_price is not None and pure_bond_value is not None and pure_bond_value > 0:
         pure_bond_premium_pct = round((bond_price / pure_bond_value - 1.0) * 100.0, 2)
 
+    remaining_bond_count = _to_positive_int(row.get("REMAINING_BOND_COUNT"))
+    actual_issue_scale = _to_float(row.get("ACTUAL_ISSUE_SCALE"))
+    (
+        remaining_scale_yi,
+        remaining_convertible_shares_wan,
+        remaining_ratio_pct,
+    ) = _compute_remaining_metrics(
+        remaining_bond_count, conversion_price, actual_issue_scale
+    )
+
     return ConvertibleBond(
         bond_code=bond_code,
         bond_market=bond_market,
@@ -526,6 +585,10 @@ def _parse_dc_row(
         conversion_market_value_per_100=_compute_conversion_market_value_per_100(
             bond_price, stock_price, conversion_price
         ),
+        remaining_bond_count=remaining_bond_count,
+        remaining_scale_yi=remaining_scale_yi,
+        remaining_ratio_pct=remaining_ratio_pct,
+        remaining_convertible_shares_wan=remaining_convertible_shares_wan,
         maturity_date=maturity_date,
         conversion_start_date=_format_date(row.get("TRANSFER_START_DATE")),
         listing_date=listing_date,
